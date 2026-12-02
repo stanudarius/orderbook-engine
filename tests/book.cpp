@@ -104,16 +104,33 @@ TEST_CASE("fixed-seed differential stream") {
     Book b; Reference ref; std::mt19937_64 rng(20261202); Events actual;
     const char* count = std::getenv("BOOK_OPERATIONS");
     std::uint64_t n = count ? std::stoull(count) : 1000000;
+    Qty previousTotal = 0;
     for (std::uint64_t i=0; i<n; ++i) {
         Kind k = static_cast<Kind>(rng()%6);
         Id id = rng()%128;
         if ((k == Kind::cancel || k == Kind::modify) && !ref.resting.empty() && rng()%4)
             id = ref.resting[rng()%ref.resting.size()].id;
         Command c{k,id,rng()%2 ? Side::buy : Side::sell,static_cast<Price>(96+rng()%9),rng()%16};
+        auto old = std::find_if(ref.resting.begin(), ref.resting.end(), [&](Command r){ return r.id == id; });
+        const bool known = old != ref.resting.end();
+        const Qty removed = known && (k == Kind::cancel || k == Kind::modify) ? old->size : 0;
         actual.clear(); b.submit(c,actual);
         auto expected = ref.submit(c);
         auto observed = b.depth();
         if (actual != expected || observed != ref.snapshot()) FAIL("Mismatch at operation " << i);
+        Qty after = 0, filled = 0, expired = 0;
+        bool rejected = false;
+        for (auto e : actual) {
+            if (e.type == EventType::trade) filled += e.size;
+            if (e.type == EventType::expire) expired += e.size;
+            if (e.type == EventType::reject) rejected = true;
+        }
+        for (auto level : observed) after += level.size;
+        Qty incoming = (k == Kind::cancel || (k == Kind::modify && !known)) ? 0 : c.size;
+        if (rejected ? after != previousTotal :
+            previousTotal + incoming != after + removed + 2*filled + expired)
+            FAIL("Quantity imbalance at " << i);
+        previousTotal = after;
         Price bid = 0;
         for (auto l : observed) {
             if (!l.size) FAIL("Empty level at " << i);

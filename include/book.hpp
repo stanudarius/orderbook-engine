@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <limits>
 #include <list>
+#include <memory_resource>
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -31,8 +32,12 @@ struct LevelView {
 };
 class Book {
     struct Order { Id id; Qty size; };
-    using Queue = std::list<Order>;
-    struct Level { Qty size = 0; Queue orders; };
+    using Queue = std::pmr::list<Order>;
+    struct Level {
+        explicit Level(std::pmr::memory_resource* resource) : orders(resource) {}
+        Qty size = 0;
+        Queue orders;
+    };
     // A runtime comparator keeps iterator types identical for both sides.
     struct Priority {
         Side side;
@@ -40,6 +45,7 @@ class Book {
     };
     using Levels = std::map<Price, Level, Priority>;
     struct Location { Side side; Levels::iterator level; Queue::iterator order; };
+    std::pmr::unsynchronized_pool_resource order_memory_;
     Levels bids_{Priority{Side::buy}}, asks_{Priority{Side::sell}};
     std::unordered_map<Id, Location> live_;
     Levels& levels(Side side) { return side == Side::buy ? bids_ : asks_; }

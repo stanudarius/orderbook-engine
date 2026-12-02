@@ -71,7 +71,7 @@ void Book::submit(Command c, Events& out) {
         out.push_back({EventType::expire, 0, c.id, c.side, c.price, c.size});
         return;
     }
-    auto it = own.try_emplace(hint, c.price);
+    auto it = own.try_emplace(hint, c.price, &order_memory_);
     auto& level = it->second;
     level.orders.push_back({c.id, c.size});
     level.size += c.size;
