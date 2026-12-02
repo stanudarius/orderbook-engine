@@ -1,0 +1,15 @@
+name: Core and sanitizer checks
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        sanitize: ['OFF', 'ON']
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build build -j 4
+      - run: ctest --test-dir build --output-on-failure
