@@ -25,3 +25,5 @@ add_executable(book_bench bench/main.cpp)
 target_link_libraries(book_bench PRIVATE book benchmark::benchmark)
 add_executable(replay src/replay.cpp)
 target_link_libraries(replay PRIVATE book)
+add_test(NAME replay_fifo COMMAND ${CMAKE_COMMAND} -DREPLAY=$<TARGET_FILE:replay>
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/replay.cmake)

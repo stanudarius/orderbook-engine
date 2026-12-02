@@ -8,6 +8,11 @@
 #include <string_view>
 using namespace lob;
 namespace {
+bool read_record(std::istream& input, std::string& line) {
+    if (!std::getline(input, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    return true;
+}
 template<class T> T integer(std::string_view s) {
     T value{};
     auto [p, ec] = std::from_chars(s.data(),s.data()+s.size(),value);
@@ -31,11 +36,11 @@ Command parse(std::string_view line) {
 int main(int argc,char** argv) {
     if (argc != 2) {std::cerr << "usage: replay EVENTS.csv\n"; return 2;}
     std::ifstream input(argv[1]); std::string line;
-    if (!std::getline(input,line) || line != "kind,id,side,price,size") {std::cerr<<"invalid CSV header\n";return 1;}
+    if (!read_record(input,line) || line != "kind,id,side,price,size") {std::cerr<<"invalid CSV header\n";return 1;}
     Book book; Events out; size_t commands=0,trades=0,rejects=0;
     std::cout<<"maker,taker,price,lots\n";
     try {
-        while (std::getline(input,line)) {
+        while (read_record(input,line)) {
             ++commands; out.clear(); book.submit(parse(line),out);
             for (auto e : out) {
                 if (e.type == EventType::reject) ++rejects;
