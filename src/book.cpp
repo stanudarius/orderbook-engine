@@ -24,16 +24,21 @@ void Book::submit(Command c, Events& out) {
     if ((!replacing && existing != live_.end()) || c.size == 0 ||
         (c.kind != Kind::market && c.price <= 0)) { reject(); return; }
     auto& own = levels(c.side);
+    auto hint = own.end();
     if (c.kind == Kind::gtc) {
-        auto at = own.find(c.price);
-        if (at != own.end()) {
-            Qty aggregate = at->second.size;
+        hint = own.lower_bound(c.price);
+        if (hint != own.end() && hint->first == c.price) {
+            Qty aggregate = hint->second.size;
             if (replacing && existing->second.level->first == c.price)
                 aggregate -= existing->second.order->size;
             if (c.size > std::numeric_limits<Qty>::max() - aggregate) { reject(); return; }
         }
     }
-    if (replacing) remove(existing->second, out);
+    if (replacing) {
+        // Removing the final order at the hint invalidates that iterator.
+        if (existing->second.level == hint && hint->second.orders.size() == 1) ++hint;
+        remove(existing->second, out);
+    }
     Side other = c.side == Side::buy ? Side::sell : Side::buy;
     auto& opposite = levels(other);
     auto eligible = [&](Price p) {
@@ -66,7 +71,7 @@ void Book::submit(Command c, Events& out) {
         out.push_back({EventType::expire, 0, c.id, c.side, c.price, c.size});
         return;
     }
-    auto it = own.try_emplace(c.price).first;
+    auto it = own.try_emplace(hint, c.price);
     auto& level = it->second;
     level.orders.push_back({c.id, c.size});
     level.size += c.size;
